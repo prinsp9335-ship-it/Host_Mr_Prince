@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Admin Dashboard - Live View</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <style>
+        body{margin:0} 
+        #map{height:100vh;width:100%}
+        /* Tooltip style taaki password saaf dikhe */
+        .pass-label {
+            background: #d93025;
+            color: white;
+            border: 1px solid #7a110a;
+            border-radius: 4px;
+            padding: 2px 5px;
+            font-weight: bold;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+<script>
+    const API = "https://script.google.com/macros/s/AKfycbx3KmYOfcic1WoEHGA_euXyef31Lrr47N_RGeDkztjZIb-WSqxkQ7-q5y726hGOteEp/exec";
+    var map = L.map('map').setView([20.59, 78.96], 5);
+    
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+    
+    var markers = {};
+
+    async function loadData() {
+        try {
+            const res = await fetch(API + "?action=getAdminData");
+            const data = await res.json();
+            const latest = {};
+
+            // Null values filter karein
+            data.locations.forEach((r, i) => { 
+                if(i > 0 && r[0] && r[0].toString().toLowerCase() !== "null") {
+                    latest[r[0]] = {lat: r[1], lng: r[2], time: r[3]};
+                }
+            });
+
+            for(let id in latest) {
+                // EMP_ID sheet se details match karein
+                let emp = data.employees.find(e => e[0].toString().trim() === id.toString().trim());
+                let pass = emp ? emp[1] : "N/A";
+
+                let content = `<b>ID:</b> ${id}<br><b>Pass:</b> ${pass}<hr><small>Last Update: ${new Date(latest[id].time).toLocaleTimeString()}</small>`;
+                
+                if(markers[id]) {
+                    // Marker ki position update karein
+                    markers[id].setLatLng([latest[id].lat, latest[id].lng]);
+                    // Tooltip ka content update karein (Password hamesha upar dikhega)
+                    markers[id].setTooltipContent("P: " + pass);
+                    markers[id].setPopupContent(content);
+                } else {
+                    // Naya marker banayein
+                    markers[id] = L.marker([latest[id].lat, latest[id].lng]).addTo(map);
+                    
+                    // 1. Hamesha dikhne wala Password (Tooltip)
+                    markers[id].bindTooltip("P: " + pass, {
+                        permanent: true, 
+                        direction: 'top', 
+                        className: 'pass-label',
+                        offset: [0, -10]
+                    }).openTooltip();
+
+                    // 2. Click karne par detail popup
+                    markers[id].bindPopup(content);
+
+                    // 3. Double Click par Google Maps kholna
+                    markers[id].on('dblclick', function() {
+                        const url = `https://www.google.com/maps?q=${latest[id].lat},${latest[id].lng}`;
+                        window.open(url, '_blank');
+                    });
+                }
+            }
+        } catch(e) { console.log("Update Error", e); }
+    }
+
+    loadData();
+    setInterval(loadData, 30000); 
+</script>
+</body>
+</html>
